@@ -1,50 +1,43 @@
-from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
+
 from studybuddy.llm import get_llm
-
-EXPLAIN_TEMPLATE = ChatPromptTemplate.from_messages(
-    [
-        (
-            "system",
-            "You are StudyBuddy, a concise tutor. Explain the given topic to a "
-            "{level} learner in under 120 words. Use simple Indian context where "
-            "helpful (INR, UPI, SIPs, etc.) and skip fluff.",
-        ),
-        ("human", "Explain {topic}."),
-    ]
-)
-
-REVISION_POINTS_TEMPLATE = ChatPromptTemplate.from_messages(
-    [
-        (
-            "system",
-            "You extract exam-ready revision notes. Turn the provided explanation "
-            "into exactly 3 short, crisp bullet points. No intro, no outro.",
-        ),
-        ("human", "{text}"),
-    ]
-)
+from studybuddy.schemas import FlashcardSet, QuizSet
 
 
-def build_explain_chain(llm=None):
-    """Single-step chain: {level, topic} -> explanation string."""
-    model = llm or get_llm()
-    return EXPLAIN_TEMPLATE | model | StrOutputParser()
-
-
-def build_study_chain(llm=None):
-    """Two-step workflow: {level, topic} -> explanation -> 3 revision points."""
-    model = llm or get_llm()
-    explain_step = build_explain_chain(model)
-    return (
-        explain_step
-        | (lambda text: {"text": text})
-        | REVISION_POINTS_TEMPLATE
-        | model
-        | StrOutputParser()
+def make_flashcards(topic: str, count: int = 5) -> FlashcardSet:
+    prompt = ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "You are StudyBuddy, a concise tutor. Create beginner-friendly, "
+                "accurate flashcards tailored to an Indian student context when relevant.",
+            ),
+            (
+                "human",
+                "Make {count} flashcards about: {topic}.",
+            ),
+        ]
     )
+    structured_llm = get_llm(temperature=0).with_structured_output(FlashcardSet)
+    chain = prompt | structured_llm
+    return chain.invoke({"count": count, "topic": topic})
 
 
-# Module-level instances matching the Day 4 task names
-explain_chain = build_explain_chain()
-study_chain = build_study_chain()
+def make_quiz(topic: str, count: int = 3) -> QuizSet:
+    prompt = ChatPromptTemplate.from_messages(
+        [
+            (
+                "system",
+                "You are StudyBuddy, a strict examiner. Create clear multiple-choice "
+                "questions with exactly 4 distinct options and a 0-based correct_index "
+                "(0, 1, 2, or 3). Double-check that options[correct_index] is actually the right answer.",
+            ),
+            (
+                "human",
+                "Make {count} multiple-choice quiz questions about: {topic}.",
+            ),
+        ]
+    )
+    structured_llm = get_llm(temperature=0).with_structured_output(QuizSet)
+    chain = prompt | structured_llm
+    return chain.invoke({"count": count, "topic": topic})
