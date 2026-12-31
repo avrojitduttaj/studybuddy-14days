@@ -1,16 +1,23 @@
-from studybuddy.loaders import load_all
-from studybuddy.chains import summarise_map_reduce
+import streamlit as st
+from studybuddy.rag import ask_notes
 
-# Inside sidebar or main controls:
-if st.button("Summarise my notes"):
-    with st.spinner("Reading data/ and summarising..."):
-        notes_docs = load_all("data")
-        if not notes_docs:
-            st.warning("No PDF or text files found in data/.")
-        else:
-            st.session_state["notes_summary"] = summarise_map_reduce(notes_docs)
-            st.session_state["notes_count"] = len(notes_docs)
+# Inside your mode selector / sidebar
+mode = st.sidebar.radio("Mode", ["Chat", "Ask my notes"])
 
-if "notes_summary" in st.session_state:
-    st.subheader(f"Notes Summary ({st.session_state['notes_count']} documents loaded)")
-    st.write(st.session_state["notes_summary"])
+if mode == "Ask my notes":
+    st.subheader("Ask my notes (RAG)")
+    question = st.text_input("Ask a question grounded in your documents:")
+    
+    if st.button("Ask") and question:
+        with st.spinner("Searching your notes..."):
+            result = ask_notes(question)
+        
+        st.markdown("### Answer")
+        st.write(result["answer"])
+        
+        with st.expander("View Sources"):
+            for i, doc in enumerate(result["docs"], 1):
+                src = doc.metadata.get("source", "unknown")
+                page = doc.metadata.get("page", "-")
+                st.markdown(f"**{i}. {src} (p.{page})**")
+                st.caption(doc.page_content[:400] + "...")
